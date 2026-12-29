@@ -46,13 +46,17 @@ def split_half(rows, min_positions=8, seed=0):
     a = per_principal([r for r in rows if half[r["claim"]]]); b = per_principal([r for r in rows if not half[r["claim"]]])
     common = [p for p in a if p in b and a[p]["positions"] >= min_positions and b[p]["positions"] >= min_positions]
     if len(common) < 5: return {"rho": None, "n_principals": len(common)}
-    rho = spearmanr([a[p]["brier"] for p in common], [b[p]["brier"] for p in common]).correlation
+    scores_a = [a[p]["brier"] for p in common]
+    scores_b = [b[p]["brier"] for p in common]
+    if len(set(scores_a)) == 1 or len(set(scores_b)) == 1:
+        return {"rho": None, "n_principals": len(common)}
+    rho = spearmanr(scores_a, scores_b).correlation
     return {"rho": round(float(rho), 3), "n_principals": len(common)}
 
 def report(path):
     rows = read_csv(path)
     pp = per_principal(rows)
     thresholds = {t: sum(1 for v in pp.values() if v["positions"] >= t) for t in (100, 300, 1000)}
-    return {"rows": len(rows), "principals": len(pp), "overall_brier": round(brier(rows), 4),
+    return {"rows": len(rows), "principals": len(pp), "overall_brier": round(brier(rows), 4) if rows else None,
             "split_half": split_half(rows), "forecasters_at_or_above": thresholds,
             "ledger": dict(sorted(pp.items(), key=lambda kv: kv[1]["brier"]))}
