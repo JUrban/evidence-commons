@@ -1,4 +1,4 @@
-import pathlib, json
+import pathlib, json, subprocess
 from ec.replay import demo as replay_demo, Pipeline, Intervention, shapley
 from ec.ledger import report
 from ec.reliance import load_claims, load_bearing, cascade
@@ -23,6 +23,24 @@ def test_shapley_sampling_path():
 def test_ledger_report():
     r = report(ROOT / "tools/tests/data/forecasts.csv")
     assert r["principals"] == 40 and 0 < r["overall_brier"] < 0.4 and r["split_half"]["n_principals"] >= 5
+
+def test_ledger_cli_reports_unavailable_scores_as_null(tmp_path):
+    forecasts = tmp_path / "forecasts.csv"
+    header = "principal,claim,forecast,outcome\n"
+    forecasts.write_text(header)
+    def run_ledger():
+        return json.loads(subprocess.check_output(["ec", "ledger", str(forecasts)], text=True))
+
+    assert run_ledger()["overall_brier"] is None
+
+    # Five forecasters with identical scores meet the size threshold, but
+    # rank correlation is undefined when all of the ranks are tied.
+    forecasts.write_text(header + "".join(
+        f"P{p},C{c},0.5,{c % 2}\n" for p in range(5) for c in range(64)
+    ))
+    result = run_ledger()
+    assert result["overall_brier"] == 0.25
+    assert result["split_half"] == {"rho": None, "n_principals": 5}
 
 def test_reliance_and_cascade_on_seed_records():
     claims = load_claims(ROOT / "records")
